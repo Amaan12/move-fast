@@ -29,6 +29,44 @@ function getEditorView(editor: Editor): EditorView | undefined {
 }
 
 /**
+ * Moves all selection cursors inside a CodeMirror 6 `EditorView` by `lineCount` visual lines.
+ */
+export function moveViewVerticallyByLines(
+	view: EditorView,
+	lineCount: number,
+	forward: boolean,
+	select: boolean,
+): void {
+	const steps = normalizeLineCount(lineCount);
+	const { state } = view;
+	const updatedRanges = state.selection.ranges.map((range) => {
+		let cursor = EditorSelection.cursor(
+			range.head,
+			range.assoc,
+			range.bidiLevel ?? undefined,
+			range.goalColumn,
+		);
+		for (let i = 0; i < steps; i++) {
+			cursor = view.moveVertically(cursor, forward);
+		}
+		return select
+			? EditorSelection.range(
+					range.anchor,
+					cursor.head,
+					cursor.goalColumn,
+					cursor.bidiLevel ?? undefined,
+				)
+			: cursor;
+	});
+
+	view.dispatch({
+		selection: EditorSelection.create(updatedRanges, state.selection.mainIndex),
+		scrollIntoView: true,
+		userEvent: 'select',
+	});
+}
+
+/**
  * Moves the cursor vertically by `lineCount` visual lines (respecting wrapped lines),
  * optionally extending or shrinking the selection from its anchor.
  */
@@ -38,40 +76,14 @@ export function moveVerticallyByLines(
 	forward: boolean,
 	select: boolean,
 ): void {
-	const steps = normalizeLineCount(lineCount);
 	const view = getEditorView(editor);
-
 	if (view) {
-		const { state } = view;
-		const updatedRanges = state.selection.ranges.map((range) => {
-			let cursor = EditorSelection.cursor(
-				range.head,
-				range.assoc,
-				range.bidiLevel ?? undefined,
-				range.goalColumn,
-			);
-			for (let i = 0; i < steps; i++) {
-				cursor = view.moveVertically(cursor, forward);
-			}
-			return select
-				? EditorSelection.range(
-						range.anchor,
-						cursor.head,
-						cursor.goalColumn,
-						cursor.bidiLevel ?? undefined,
-					)
-				: cursor;
-		});
-
-		view.dispatch({
-			selection: EditorSelection.create(updatedRanges, state.selection.mainIndex),
-			scrollIntoView: true,
-			userEvent: 'select',
-		});
+		moveViewVerticallyByLines(view, lineCount, forward, select);
 		return;
 	}
 
 	// Fallback if the underlying CodeMirror 6 EditorView is unavailable.
+	const steps = normalizeLineCount(lineCount);
 	const anchor = editor.getCursor('anchor');
 	const head = editor.getCursor('head');
 	const maxLine = Math.max(0, editor.lineCount() - 1);

@@ -1,6 +1,6 @@
 {
 	"name": "move-fast",
-	"version": "1.0.0",
+	"version": "1.0.1",
 	"description": "Move the editor cursor up or down by a configurable number of lines.",
 	"main": "main.js",
 	"type": "module",

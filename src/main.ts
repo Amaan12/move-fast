@@ -1,54 +1,17 @@
-import { Editor, Modifier, Plugin } from 'obsidian';
-import { moveVerticallyByLines, normalizeLineCount } from './editorMovement';
+import { Prec } from '@codemirror/state';
+import { EditorView } from '@codemirror/view';
+import { Editor, Plugin } from 'obsidian';
+import {
+	moveVerticallyByLines,
+	moveViewVerticallyByLines,
+	normalizeLineCount,
+} from './editorMovement';
+import { findMatchingMovementCommand, MOVEMENT_COMMANDS } from './hotkeys';
 import {
 	DEFAULT_SETTINGS,
 	MoveFastSettings,
 	MoveFastSettingTab,
 } from './settings';
-
-interface MovementCommandSpec {
-	id: string;
-	name: string;
-	modifiers: Modifier[];
-	key: string;
-	forward: boolean;
-	select: boolean;
-}
-
-const MOVEMENT_COMMANDS: MovementCommandSpec[] = [
-	{
-		id: 'move-cursor-up',
-		name: 'Move up',
-		modifiers: ['Ctrl'],
-		key: 'ArrowUp',
-		forward: false,
-		select: false,
-	},
-	{
-		id: 'move-cursor-down',
-		name: 'Move down',
-		modifiers: ['Ctrl'],
-		key: 'ArrowDown',
-		forward: true,
-		select: false,
-	},
-	{
-		id: 'select-lines-up',
-		name: 'Select up',
-		modifiers: ['Ctrl', 'Shift'],
-		key: 'ArrowUp',
-		forward: false,
-		select: true,
-	},
-	{
-		id: 'select-lines-down',
-		name: 'Select down',
-		modifiers: ['Ctrl', 'Shift'],
-		key: 'ArrowDown',
-		forward: true,
-		select: true,
-	},
-];
 
 export default class MoveFastPlugin extends Plugin {
 	settings: MoveFastSettings = { ...DEFAULT_SETTINGS };
@@ -60,6 +23,7 @@ export default class MoveFastPlugin extends Plugin {
 			this.addCommand({
 				id: cmd.id,
 				name: cmd.name,
+				repeatable: true,
 				hotkeys: [{ modifiers: cmd.modifiers, key: cmd.key }],
 				editorCallback: (editor: Editor) => {
 					moveVerticallyByLines(
@@ -71,6 +35,37 @@ export default class MoveFastPlugin extends Plugin {
 				},
 			});
 		}
+
+		// Handle held key repeats in CodeMirror so holding a movement hotkey
+		// repeats consistently even if Obsidian's command manager skips repeats.
+		this.registerEditorExtension(
+			Prec.highest(
+				EditorView.domEventHandlers({
+					keydown: (evt: KeyboardEvent, view: EditorView) => {
+						if (!evt.repeat || evt.defaultPrevented) {
+							return false;
+						}
+						const matched = findMatchingMovementCommand(
+							this.app,
+							this.manifest.id,
+							evt,
+						);
+						if (!matched) {
+							return false;
+						}
+						evt.preventDefault();
+						evt.stopPropagation();
+						moveViewVerticallyByLines(
+							view,
+							this.settings.lineCount,
+							matched.forward,
+							matched.select,
+						);
+						return true;
+					},
+				}),
+			),
+		);
 
 		this.addSettingTab(new MoveFastSettingTab(this.app, this));
 	}
